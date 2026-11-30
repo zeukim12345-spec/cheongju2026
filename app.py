@@ -3,108 +3,144 @@ import pandas as pd
 import numpy as np
 import plotly.express as px
 
-st.set_page_config(page_title="Cheongju 2026 WSTC Analytics", page_icon="🏆", layout="wide")
+st.set_page_config(page_title="Cheongju 2026 WSTC Match Center", page_icon="🏆", layout="wide")
 
-st.title("🏆 Cheongju 2026 WSF World Squash Team Championships Analytics")
-st.markdown("**Official Matchup, Pool Points & Championship Prediction Engine** | *Cheongju, Republic of Korea (Dec 14–19, 2026)*")
+st.markdown("""
+<style>
+    .main-banner {
+        background: linear-gradient(135deg, #0b192c 0%, #1e3e62 100%);
+        padding: 24px 28px;
+        border-radius: 14px;
+        color: white;
+        margin-bottom: 20px;
+    }
+    .banner-badge {
+        background-color: #03c75a;
+        color: white;
+        padding: 4px 10px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 700;
+    }
+    .banner-title { font-size: 26px; font-weight: 800; margin: 10px 0 4px 0; }
+    .banner-sub { font-size: 14px; color: #cbd5e1; }
+    .vs-card {
+        background-color: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 20px;
+        text-align: center;
+    }
+    .player-name { font-size: 20px; font-weight: 800; color: #0f172a; }
+    .elo-tag {
+        display: inline-block;
+        background-color: #f1f5f9;
+        color: #475569;
+        padding: 3px 10px;
+        border-radius: 12px;
+        font-size: 13px;
+        font-weight: 600;
+        margin-top: 4px;
+    }
+    .prob-left { font-size: 36px; font-weight: 900; color: #2563eb; margin-top: 10px; }
+    .prob-right { font-size: 36px; font-weight: 900; color: #e11d48; margin-top: 10px; }
+    .vs-circle {
+        background-color: #0f172a;
+        color: white;
+        width: 44px;
+        height: 44px;
+        line-height: 44px;
+        border-radius: 50%;
+        font-weight: 800;
+        margin: 45px auto 0 auto;
+        text-align: center;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+lang = st.sidebar.radio("🌐 Language / 언어", ["English", "한국어"])
+is_en = (lang == "English")
+division = st.sidebar.radio("🏆 Division / 부문", ["Men", "Women"])
+
+badge = "LIVE MATCH CENTER • CHEONGJU 2026" if is_en else "청주 2026 승부예측 센터"
+title = "2026 WSF World Squash Team Championships" if is_en else "2026 세계 스쿼시 단체 선수권대회 승부예측"
+sub = "Cheongju, Korea | Dec 14–19, 2026" if is_en else "충북 청주국제스쿼시경기장 | 2026.12.14 - 12.19"
+
+st.markdown(f'<div class="main-banner"><span class="banner-badge">{badge}</span><div class="banner-title">{title}</div><div class="banner-sub">{sub}</div></div>', unsafe_allow_html=True)
 
 df_matches = pd.read_csv("matches_database.csv")
 
-def compute_dynamic_elos(matches_df, division_filter):
-    sub = matches_df[matches_df["Division"] == division_filter].sort_values("Date")
+def compute_elos(df, div):
+    sub = df[df["Division"] == div].sort_values("Date")
     elos = {}
-    K = 32
-    for _, row in sub.iterrows():
-        w, l = row["Winner"], row["Loser"]
+    for _, r in sub.iterrows():
+        w, l = r["Winner"], r["Loser"]
         elos.setdefault(w, 2400.0)
         elos.setdefault(l, 2400.0)
-        sets = str(row["Score"]).split("-")
-        margin_mult = 1.25 if int(sets[1]) == 0 else (1.10 if int(sets[1]) == 1 else 1.0)
+        parts = str(r["Score"]).split("-")
+        loser_sets = int(parts[1]) if len(parts) > 1 else 2
+        mult = 1.25 if loser_sets == 0 else (1.10 if loser_sets == 1 else 1.0)
         exp_w = 1 / (1 + 10 ** ((elos[l] - elos[w]) / 400))
-        delta = K * margin_mult * (1 - exp_w)
+        delta = 32 * mult * (1 - exp_w)
         elos[w] += delta
         elos[l] -= delta
     return elos
 
-division = st.sidebar.radio("Select Division (Cheongju 2026)", ["Men", "Women"])
-computed_elos = compute_dynamic_elos(df_matches, division)
-all_players = sorted(list(computed_elos.keys()))
+elos = compute_elos(df_matches, division)
+players = sorted(list(elos.keys()))
 
-tab1, tab2, tab3 = st.tabs(["⚔️ 선수별 승패 & 실제 상대전적(H2H)", "📋 선수 역대 모든 공식 경기 로그", "➕ 청주 2026 실시간 경기 결과 입력"])
+t1, t2, t3 = st.tabs(["⚔️ Matchup (VS)", "📋 Match Logs", "➕ Add Match"] if is_en else ["⚔️ 승부예측 (VS)", "📋 전체 경기 기록", "➕ 경기 결과 입력"])
 
-with tab1:
-    st.header(f"Cheongju 2026 ({division}'s Division) — Head-to-Head Matchup Predictor")
+with t1:
     c1, c2 = st.columns(2)
-    with c1:
-        p1 = st.selectbox("Select Player A", all_players, index=0)
-    with c2:
-        p2 = st.selectbox("Select Player B", all_players, index=min(1, len(all_players)-1))
+    p1 = c1.selectbox("🔵 Player A" if is_en else "🔵 선수 A", players, index=0)
+    p2 = c2.selectbox("🔴 Player B" if is_en else "🔴 선수 B", players, index=min(1, len(players)-1))
 
-    if p1 == p2:
-        st.warning("서로 다른 두 선수를 선택해 주세요.")
-    else:
-        r1, r2 = computed_elos[p1], computed_elos[p2]
-        set_p1 = 1 / (1 + 10 ** ((r2 - r1) / 400))
-        set_p2 = 1 - set_p1
+    if p1 != p2:
+        r1, r2 = elos[p1], elos[p2]
+        sp1 = 1 / (1 + 10 ** ((r2 - r1) / 400))
+        sp2 = 1 - sp1
+        p30, p31, p32 = sp1**3, 3*(sp1**3)*sp2, 6*(sp1**3)*(sp2**2)
+        q30, q31, q32 = sp2**3, 3*(sp2**3)*sp1, 6*(sp2**3)*(sp1**2)
+        w1 = round((p30 + p31 + p32) * 100, 1)
+        w2 = round(100.0 - w1, 1)
 
-        p30 = set_p1**3
-        p31 = 3 * (set_p1**3) * set_p2
-        p32 = 6 * (set_p1**3) * (set_p2**2)
-        win_1 = p30 + p31 + p32
+        cl, cm, cr = st.columns([5, 1, 5])
+        cl.markdown(f'<div class="vs-card"><div class="player-name">{p1}</div><div class="elo-tag">Elo: {r1:.1f}</div><div class="prob-left">{w1}%</div></div>', unsafe_allow_html=True)
+        cm.markdown('<div class="vs-circle">VS</div>', unsafe_allow_html=True)
+        cr.markdown(f'<div class="vs-card"><div class="player-name">{p2}</div><div class="elo-tag">Elo: {r2:.1f}</div><div class="prob-right">{w2}%</div></div>', unsafe_allow_html=True)
 
-        q30 = set_p2**3
-        q31 = 3 * (set_p2**3) * set_p1
-        q32 = 6 * (set_p2**3) * (set_p1**2)
-        win_2 = q30 + q31 + q32
+        st.markdown(f'<div style="margin-top:20px;width:100%;height:24px;background:#e11d48;border-radius:12px;overflow:hidden;"><div style="width:{w1}%;background:#2563eb;height:100%;"></div></div>', unsafe_allow_html=True)
 
-        m1, m2 = st.columns(2)
-        m1.metric(f"{p1} 예상 승률", f"{win_1*100:.1f}%", f"실전 데이터 Elo: {r1:.1f}")
-        m2.metric(f"{p2} 예상 승률", f"{win_2*100:.1f}%", f"실전 데이터 Elo: {r2:.1f}")
-
-        score_df = pd.DataFrame({
-            "Match Score": [f"3-0 ({p1})", f"3-1 ({p1})", f"3-2 ({p1})", f"2-3 ({p2})", f"1-3 ({p2})", f"0-3 ({p2})"],
-            "Probability (%)": [p30*100, p31*100, p32*100, q32*100, q31*100, q30*100]
+        s_df = pd.DataFrame({
+            "Score": [f"3-0 ({p1})", f"3-1 ({p1})", f"3-2 ({p1})", f"2-3 ({p2})", f"1-3 ({p2})", f"0-3 ({p2})"],
+            "Prob (%)": [p30*100, p31*100, p32*100, q32*100, q31*100, q30*100],
+            "Side": [p1, p1, p1, p2, p2, p2]
         })
-        fig = px.bar(score_df, x="Match Score", y="Probability (%)", text_auto=".1f", color="Probability (%)", color_continuous_scale="Blues")
+        fig = px.bar(s_df, x="Score", y="Prob (%)", text_auto=".1f", color="Side", color_discrete_map={p1: "#2563eb", p2: "#e11d48"})
+        fig.update_layout(showlegend=False, height=320)
         st.plotly_chart(fig, use_container_width=True)
 
-        h2h = df_matches[
-            ((df_matches["Winner"] == p1) & (df_matches["Loser"] == p2)) |
-            ((df_matches["Winner"] == p2) & (df_matches["Loser"] == p1))
-        ].sort_values("Date", ascending=False)
+        h2h = df_matches[((df_matches["Winner"] == p1) & (df_matches["Loser"] == p2)) | ((df_matches["Winner"] == p2) & (df_matches["Loser"] == p1))]
+        st.subheader("📜 Head-to-Head History" if is_en else "📜 실제 맞대결 전적")
+        st.dataframe(h2h, use_container_width=True) if len(h2h) > 0 else st.info("No direct match in DB yet." if is_en else "직접 맞대결 기록이 아직 없습니다.")
 
-        st.subheader(f"📜 실제 역대 맞대결 전적 ({p1} vs {p2})")
-        if len(h2h) > 0:
-            st.dataframe(h2h, use_container_width=True)
-        else:
-            st.info("현재 데이터베이스에 두 선수의 직접 맞대결 기록이 없습니다. (Elo 레이팅 기반 시뮬레이션 적용)")
+with t2:
+    sp = st.selectbox("Select Player" if is_en else "선수 선택", players)
+    logs = df_matches[(df_matches["Winner"] == sp) | (df_matches["Loser"] == sp)].sort_values("Date", ascending=False)
+    st.dataframe(logs, use_container_width=True)
 
-with tab2:
-    st.header("🔍 선수별 전체 공식 경기 내용 & 점수 조회")
-    selected_player = st.selectbox("조회할 선수를 선택하세요", all_players)
-    player_logs = df_matches[
-        (df_matches["Winner"] == selected_player) | (df_matches["Loser"] == selected_player)
-    ].sort_values("Date", ascending=False)
-    
-    wins = len(player_logs[player_logs["Winner"] == selected_player])
-    losses = len(player_logs[player_logs["Loser"] == selected_player])
-    st.metric(label=f"{selected_player} 공식 전적 (DB 기준)", value=f"{wins}승 {losses}패", delta=f"현재 Elo: {computed_elos[selected_player]:.1f}")
-    st.dataframe(player_logs, use_container_width=True)
+with t3:
+    with st.form("add_form"):
+        d = st.text_input("Date", "2026-12-14")
+        t = st.text_input("Tournament", "2026 WSF World Team Championships")
+        dv = st.selectbox("Division", ["Men", "Women"])
+        w = st.text_input("Winner (e.g., Ali Farag (EGY))")
+        l = st.text_input("Loser (e.g., Paul Coll (NZL))")
+        sc = st.selectbox("Score", ["3-0", "3-1", "3-2"])
+        st_sc = st.text_input("Set Scores (e.g., 11-8, 9-11, 11-6, 11-7)")
+        if st.form_submit_button("Save") and w and l:
+            nr = pd.DataFrame([[d, t, dv, w, l, sc, st_sc]], columns=df_matches.columns)
+            pd.concat([df_matches, nr], ignore_index=True).to_csv("matches_database.csv", index=False)
+            st.success("Saved! Refresh page.")
 
-with tab3:
-    st.header("➕ 청주 2026 세계단체선수권 공식 경기 결과 실시간 입력")
-    st.markdown("12월 14일~19일 청주 대회 현장에서 경기가 끝날 때마다 결과와 세트 점수를 입력하면 **모든 선수의 Elo와 승률이 즉시 자동 업데이트**됩니다.")
-    with st.form("add_match_form"):
-        f_date = st.text_input("Date (YYYY-MM-DD)", "2026-12-14")
-        f_tour = st.text_input("Tournament", "2026 WSF World Team Championships (Cheongju)")
-        f_div = st.selectbox("Division", ["Men", "Women"])
-        f_win = st.text_input("Winner Name & Country (예: Ali Farag (EGY))")
-        f_lose = st.text_input("Loser Name & Country (예: Paul Coll (NZL))")
-        f_score = st.selectbox("Match Score", ["3-0", "3-1", "3-2"])
-        f_sets = st.text_input("Detailed Set Scores (예: 11-8, 9-11, 11-6, 11-7)")
-        submitted = st.form_submit_button("💾 공식 경기 기록 저장 및 Elo 즉시 업데이트")
-        if submitted and f_win and f_lose:
-            new_row = pd.DataFrame([[f_date, f_tour, f_div, f_win, f_lose, f_score, f_sets]], columns=df_matches.columns)
-            df_matches = pd.concat([df_matches, new_row], ignore_index=True)
-            df_matches.to_csv("matches_database.csv", index=False)
-            st.success("경기 기록이 저장되었습니다! 새로고침(Cmd+R)하면 새 점수가 즉시 반영됩니다.")

@@ -30,7 +30,7 @@ elos = compute_elos(df_matches, division)
 players = sorted(list(elos.keys()))
 
 with st.container(border=True):
-    st.caption("Cheongju 2026 • Official Match Center" if is_en else "2026 청주 세계 스쿼시 단체 선수권대회 공식 데이터")
+    st.caption("Cheongju 2026 • Official Match Center (Pre-Tournament)" if is_en else "2026 청주 세계 스쿼시 단체 선수권대회 공식 데이터 (개막 전 프리뷰)")
     st.title("🏆 World Team Championships Match Center" if is_en else "🏆 승부예측 & 토너먼트 매치센터")
     st.write("Dec 14–19, 2026 | Cheongju International Squash Stadium" if is_en else "2026.12.14(월) - 12.19(토) | 충북 청주국제스쿼시경기장")
 
@@ -54,32 +54,32 @@ with main_col:
             label_visibility="collapsed"
         )
 
-        def show_match(tm, rnd, t1, p1, t2, p2, sc, fin=True):
+        def show_upcoming(tm, rnd, t1, p1, t2, p2, est_sc="VS"):
             with st.container(border=True):
-                status = ("🏁 경기종료" if not is_en else "🏁 FINAL") if fin else ("⏰ 예정" if not is_en else "⏰ UPCOMING")
-                st.caption(f"{tm}  |  {rnd}  •  {status}")
+                status = "⏰ 경기 예정 (개막 전)" if not is_en else "⏰ UPCOMING"
+                st.caption(f"{tm} KST  |  {rnd}  •  {status}")
                 c_left, c_mid, c_right = st.columns((4, 2, 4))
-                s1, s2 = sc.split(":") if ":" in sc else ("0", "0")
-                w1_mark = "🔵 WIN  " if (fin and s1.strip() > s2.strip()) else ("⚪ LOSE  " if fin else "")
-                w2_mark = "🔵 WIN  " if (fin and s2.strip() > s1.strip()) else ("⚪ LOSE  " if fin else "")
-                c_left.markdown(f"**{w1_mark}{t1}**  \n승률 `{p1}%`")
-                c_mid.markdown(f"### {sc}")
-                c_right.markdown(f"**{w2_mark}{t2}**  \n승률 `{p2}%`")
+                p1_txt = f"예상 승률 `{p1}%`" if (not is_en and p1 != "-") else (f"Win Prob `{p1}%`" if p1 != "-" else "대진 미정 (TBD)")
+                p2_txt = f"예상 승률 `{p2}%`" if (not is_en and p2 != "-") else (f"Win Prob `{p2}%`" if p2 != "-" else "대진 미정 (TBD)")
+                c_left.markdown(f"**{t1}**  \n{p1_txt}")
+                c_mid.markdown(f"### {est_sc}")
+                c_right.markdown(f"**{t2}**  \n{p2_txt}")
 
         if "8강" in day:
-            show_match("13:00", "Quarterfinal 1 • Glass Court", "Egypt (EGY)", 88, "India (IND)", 12, "2 : 0", True)
-            show_match("15:00", "Quarterfinal 2 • Glass Court", "France (FRA)", 64, "Wales (WAL)", 36, "2 : 1", True)
-            show_match("17:00", "Quarterfinal 3 • Glass Court", "Korea (KOR)", 54, "Malaysia (MAS)", 46, "2 : 1", True)
-            show_match("19:00", "Quarterfinal 4 • Glass Court", "England (ENG)", 79, "Hong Kong (HKG)", 21, "2 : 0", True)
+            show_upcoming("13:00", "Quarterfinal 1 • Glass Court", "Pool A 1st (조 1위)", "-", "Pool H 2nd (조 2위)", "-", "VS")
+            show_upcoming("15:00", "Quarterfinal 2 • Glass Court", "Pool D 1st (조 1위)", "-", "Pool E 2nd (조 2위)", "-", "VS")
+            show_upcoming("17:00", "Quarterfinal 3 • Glass Court", "Pool C 1st (조 1위)", "-", "Pool F 2nd (조 2위)", "-", "VS")
+            show_upcoming("19:00", "Quarterfinal 4 • Glass Court", "Pool B 1st (조 1위)", "-", "Pool G 2nd (조 2위)", "-", "VS")
         elif "4강" in day:
-            show_match("16:00", "Semifinal 1 • Glass Court", "Egypt (EGY)", 81, "France (FRA)", 19, "2 : 0", True)
-            show_match("18:30", "Semifinal 2 • Glass Court", "England (ENG)", 68, "Korea (KOR)", 32, "2 : 1", True)
+            show_upcoming("16:00", "Semifinal 1 • Glass Court", "QF 1 Winner", "-", "QF 2 Winner", "-", "VS")
+            show_upcoming("18:30", "Semifinal 2 • Glass Court", "QF 3 Winner", "-", "QF 4 Winner", "-", "VS")
         elif "결승" in day:
-            show_match("16:00", "Championship Final • Glass Court", "Egypt (EGY)", 72, "England (ENG)", 28, "VS", False)
+            show_upcoming("16:00", "Championship Final • Main Glass Court", "SF 1 Winner", "-", "SF 2 Winner", "-", "VS")
         else:
-            show_match("11:00", "Pool A • Glass Court", "Egypt (EGY)", 92, "Japan (JPN)", 8, "3 : 0", True)
-            show_match("14:00", "Pool B • Glass Court", "Korea (KOR)", 61, "Canada (CAN)", 39, "2 : 1", True)
-            show_match("18:00", "Pool C • Glass Court", "England (ENG)", 75, "USA (USA)", 25, "VS", False)
+            st.info("공식 조 추첨(Pool Draw) 발표 후 실제 조별 대진이 업데이트됩니다. (현재 시드 기반 주요 매치업 프리뷰)" if not is_en else "Official Pool Draw matchups will update upon WSF release. (Top-seed preview)")
+            show_upcoming("11:00", "Pool Stage • Glass Court", "Egypt (EGY)", 92, "Japan (JPN)", 8, "VS")
+            show_upcoming("14:00", "Pool Stage • Glass Court", "Republic of Korea (KOR)", 61, "Canada (CAN)", 39, "VS")
+            show_upcoming("18:00", "Pool Stage • Glass Court", "England (ENG)", 75, "USA (USA)", 25, "VS")
 
     elif "매치업" in nav or "Head-to-Head" in nav:
         c1, c2 = st.columns(2)
@@ -129,7 +129,7 @@ with main_col:
 with right_col:
     with st.container(border=True):
         st.subheader("🏆 파워 랭킹" if not is_en else "🏆 Power Ranking")
-        st.caption("실시간 Elo 레이팅 순위" if not is_en else "Live Match-Driven Elo")
+        st.caption("개막 전 공식 전적 기반 Elo 순위" if not is_en else "Pre-Tournament Elo Ranking")
         rank_df = pd.DataFrame(list(elos.items()), columns=["Player", "Elo"]).sort_values("Elo", ascending=False).reset_index(drop=True)
         rank_df.index = rank_df.index + 1
         rank_df["Elo"] = rank_df["Elo"].round(0).astype(int)

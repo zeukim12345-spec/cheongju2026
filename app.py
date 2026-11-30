@@ -12,21 +12,38 @@ df_matches = pd.read_csv("matches_database.csv")
 if "Time" not in df_matches.columns:
     df_matches["Time"] = "14:00"
 
-def compute_elos(df, div):
+def compute_elos_and_stats(df, div):
     sub = df[df["Division"] == div].sort_values("Date")
     elos = {}
+    pts_for, pts_against = {}, {}
     for _, r in sub.iterrows():
         w, l = r["Winner"], r["Loser"]
         elos.setdefault(w, 2400.0)
         elos.setdefault(l, 2400.0)
+        pts_for.setdefault(w, [])
+        pts_against.setdefault(w, [])
+        pts_for.setdefault(l, [])
+        pts_against.setdefault(l, [])
+
+        # 실제 세부 세트 점수 파싱
+        for s in str(r["Set_Scores"]).split(","):
+            if "-" in s:
+                p_w, p_l = [int(x.strip()) for x in s.split("-")[:2]]
+                pts_for[w].append(p_w)
+                pts_against[w].append(p_l)
+                pts_for[l].append(p_l)
+                pts_against[l].append(p_w)
+
         sc_str = str(r["Score"])
         mult = 1.25 if sc_str.endswith("-0") else (1.10 if sc_str.endswith("-1") else 1.0)
         exp_w = 1 / (1 + 10 ** ((elos[l] - elos[w]) / 400))
         elos[w] += 32 * mult * (1 - exp_w)
         elos[l] -= 32 * mult * (1 - exp_w)
-    return elos
 
-elos = compute_elos(df_matches, division)
+    avg_diff = {p: (np.mean(pts_for[p]) - np.mean(pts_against[p])) if pts_for[p] else 0.0 for p in elos}
+    return elos, avg_diff
+
+elos, avg_diff = compute_elos_and_stats(df_matches, division)
 players = sorted(list(elos.keys()))
 
 with st.container(border=True):
@@ -76,7 +93,6 @@ with main_col:
         elif "결승" in day:
             show_upcoming("16:00", "Championship Final • Main Glass Court", "SF 1 Winner", "-", "SF 2 Winner", "-", "VS")
         else:
-            st.info("공식 조 추첨(Pool Draw) 발표 후 실제 조별 대진이 업데이트됩니다. (현재 시드 기반 주요 매치업 프리뷰)" if not is_en else "Official Pool Draw matchups will update upon WSF release. (Top-seed preview)")
             show_upcoming("11:00", "Pool Stage • Glass Court", "Egypt (EGY)", 92, "Japan (JPN)", 8, "VS")
             show_upcoming("14:00", "Pool Stage • Glass Court", "Republic of Korea (KOR)", 61, "Canada (CAN)", 39, "VS")
             show_upcoming("18:00", "Pool Stage • Glass Court", "England (ENG)", 75, "USA (USA)", 25, "VS")
@@ -87,18 +103,45 @@ with main_col:
         p2 = c2.selectbox("Player B" if is_en else "선수 B", players, index=min(1, len(players)-1))
         if p1 != p2:
             r1, r2 = elos[p1], elos[p2]
-            sp1 = 1 / (1 + 10 ** ((r2 - r1) / 400))
-            sp2 = 1 - sp1
-            w1 = round((sp1**3 + 3*(sp1**3)*sp2 + 6*(sp1**3)*(sp2**2)) * 100, 1)
+            # Elo + 평균 득실 마진을 결합한 단일 세트 승률
+            rating_diff = (r1 - r2) + (avg_diff[p1] - avg_diff[p2]) * 8.0
+            sp1 = float(np.clip(1 / (1 + 10 ** (-rating_diff / 400)), 0.08, 0.92))
+            sp2 = 1.0 - sp1
+
+            p30, p31, p32 = sp1**3, 3*(sp1**3)*sp2, 6*(sp1**3)*(sp2**2)
+            q30, q31, q32 = sp2**3, 3*(sp2**3)*sp1, 6*(sp2**3)*(sp1**2)
+            w1 = round((p30 + p31 + p32) * 100, 1)
             w2 = round(100.0 - w1, 1)
-            lp = int(np.clip(round(11 * (min(sp1, sp2) / max(sp1, sp2))), 5, 10))
-            esc = "3 : 1" if max(w1, w2) < 75 else "3 : 0"
-            epts = f"11-{lp}, 9-11, 11-{lp}, 11-{max(5, lp-1)}" if esc == "3 : 1" else f"11-{lp}, 11-{max(4, lp-1)}, 11-{lp}"
+
+            # 최다 확률 세트 스코어 결정 (3-0, 3-1, 3-2 중 실제 최빈값 선택)
+            probs_map = {
+                (3, 0): p30, (3, 1): p31, (3, 2): p32,
+                (0, 3): q30, (1, 3): q31, (2, 3): q32
+            }
+            best_s1, best_s2 = max(probs_map, key=probs_map.get)
+            esc = f"{best_s1} : {best_s2}"
+
+            # 스쿼시 실제 11점제(2점 차 듀스 규칙) 기반 현실적 세트별 점수 생성
+            p_fav = max(sp1, sp2)
+            lose_base = int(np.clip(round(11 * ((1 - p_fav) / p_fav)), 4, 10))
+            def fmt_win_set(base):
+                return "12-10" if base >= 10 else f"11-{base}"
+            def fmt_lose_set(base):
+                return "10-12" if base >= 9 else f"{min(9, base+1)}-11"
+
+            if (best_s1 + best_s2) == 3:
+                epts = f"{fmt_win_set(lose_base)}, {fmt_win_set(max(4, lose_base-1))}, {fmt_win_set(lose_base)}"
+            elif (best_s1 + best_s2) == 4:
+                epts = f"{fmt_win_set(lose_base)}, {fmt_lose_set(lose_base)}, {fmt_win_set(max(5, lose_base-1))}, {fmt_win_set(lose_base)}"
+            else:
+                epts = f"{fmt_win_set(lose_base)}, {fmt_lose_set(lose_base)}, {fmt_win_set(min(10, lose_base+1))}, {fmt_lose_set(lose_base)}, 12-10"
+
             with st.container(border=True):
                 m1, m2, m3 = st.columns((4, 3, 4))
                 m1.metric(p1, f"{w1}%", f"Elo {r1:.0f}")
                 m2.metric("예상 스코어" if not is_en else "Projected", esc, epts)
                 m3.metric(p2, f"{w2}%", f"Elo {r2:.0f}")
+
             h2h = df_matches[((df_matches["Winner"] == p1) & (df_matches["Loser"] == p2)) | ((df_matches["Winner"] == p2) & (df_matches["Loser"] == p1))]
             if len(h2h) > 0:
                 st.dataframe(h2h, use_container_width=True)

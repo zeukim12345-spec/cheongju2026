@@ -63,6 +63,66 @@ st.markdown("""
         margin-top: 16px;
         margin-bottom: 16px;
     }
+    /* 토너먼트 대진표 카드 스타일 */
+    .bracket-card {
+        background-color: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        padding: 12px 14px;
+        margin-bottom: 14px;
+        box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+    }
+    .bracket-time {
+        font-size: 12px;
+        font-weight: 700;
+        color: #64748b;
+        margin-bottom: 8px;
+        border-bottom: 1px solid #f1f5f9;
+        padding-bottom: 4px;
+    }
+    .win-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: 800;
+        color: #0f172a;
+        padding: 4px 0;
+    }
+    .lose-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: 500;
+        color: #94a3b8;
+        padding: 4px 0;
+    }
+    .badge-win {
+        background-color: #2563eb;
+        color: white;
+        font-size: 10px;
+        font-weight: 800;
+        padding: 2px 6px;
+        border-radius: 4px;
+        margin-right: 6px;
+    }
+    .badge-lose {
+        background-color: #e2e8f0;
+        color: #64748b;
+        font-size: 10px;
+        font-weight: 700;
+        padding: 2px 6px;
+        border-radius: 4px;
+        margin-right: 6px;
+    }
+    .badge-tbd {
+        background-color: #f59e0b;
+        color: white;
+        font-size: 10px;
+        font-weight: 800;
+        padding: 2px 6px;
+        border-radius: 4px;
+        margin-right: 6px;
+    }
 </style>
 """, unsafe_allow_html=True)
 
@@ -70,13 +130,18 @@ lang = st.sidebar.radio("🌐 Language / 언어", ["English", "한국어"])
 is_en = (lang == "English")
 division = st.sidebar.radio("🏆 Division / 부문", ["Men", "Women"])
 
-badge = "LIVE MATCH CENTER • CHEONGJU 2026" if is_en else "청주 2026 승부예측 센터"
+badge = "LIVE MATCH CENTER • CHEONGJU 2026" if is_en else "청주 2026 승부예측 & 토너먼트 센터"
 title = "2026 WSF World Squash Team Championships" if is_en else "2026 세계 스쿼시 단체 선수권대회 승부예측"
-sub = "Cheongju, Korea | Dec 14–19, 2026" if is_en else "충북 청주국제스쿼시경기장 | 2026.12.14 - 12.19"
+sub = "Cheongju, Korea | Dec 14–19, 2026 (KST)" if is_en else "충북 청주국제스쿼시경기장 | 2026.12.14 - 12.19 (한국시간 기준)"
 
 st.markdown(f'<div class="main-banner"><span class="banner-badge">{badge}</span><div class="banner-title">{title}</div><div class="banner-sub">{sub}</div></div>', unsafe_allow_html=True)
 
 df_matches = pd.read_csv("matches_database.csv")
+# 기존 CSV에 Time이나 Round 컬럼이 없어도 에러 나지 않도록 기본값 자동 보완
+if "Time" not in df_matches.columns:
+    df_matches["Time"] = "14:00 KST"
+if "Round" not in df_matches.columns:
+    df_matches["Round"] = "Main Draw"
 
 def compute_elos(df, div):
     sub = df[df["Division"] == div].sort_values("Date")
@@ -86,7 +151,7 @@ def compute_elos(df, div):
         elos.setdefault(w, 2400.0)
         elos.setdefault(l, 2400.0)
         parts = str(r["Score"]).split("-")
-        loser_sets = int(parts[1]) if len(parts) > 1 else 2
+        loser_sets = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 2
         mult = 1.25 if loser_sets == 0 else (1.10 if loser_sets == 1 else 1.0)
         exp_w = 1 / (1 + 10 ** ((elos[l] - elos[w]) / 400))
         delta = 32 * mult * (1 - exp_w)
@@ -97,8 +162,13 @@ def compute_elos(df, div):
 elos = compute_elos(df_matches, division)
 players = sorted(list(elos.keys()))
 
-t1, t2, t3 = st.tabs(["⚔️ Matchup (VS)", "📋 Match Logs", "➕ Add Match"] if is_en else ["⚔️ 승부예측 (VS)", "📋 전체 경기 기록", "➕ 경기 결과 입력"])
+t1, t2, t3, t4 = st.tabs(
+    ["⚔️ Matchup (VS)", "🏆 Tournament Bracket", "📋 Match Logs", "➕ Add Match"]
+    if is_en else
+    ["⚔️ AI 승부예측 (VS)", "🏆 토너먼트 대진표 & 시간", "📋 승패 & 경기 기록", "➕ 경기 결과 입력"]
+)
 
+# --- TAB 1: 1:1 승부예측 ---
 with t1:
     c1, c2 = st.columns(2)
     p1 = c1.selectbox("🔵 Player A" if is_en else "🔵 선수 A", players, index=0)
@@ -115,7 +185,6 @@ with t1:
         w1 = round(win_prob_1 * 100, 1)
         w2 = round(100.0 - w1, 1)
 
-        # 예상 포인트(점수) 및 예상 세트 스코어 계산
         loser_pts = int(np.clip(round(11 * (min(sp1, sp2) / max(sp1, sp2))), 5, 10))
         fav_name = p1 if w1 >= w2 else p2
         all_probs = {
@@ -133,14 +202,13 @@ with t1:
         exp_pts_1 = round(win_prob_1 * 3.0, 2)
         exp_pts_2 = round(win_prob_2 * 3.0, 2)
 
-        cl, cm, cr = st.columns([5, 1, 5])
+        cl, cm, cr = st.columns([4, 1, 4])
         cl.markdown(f'<div class="vs-card"><div class="player-name">{p1}</div><div class="elo-tag">Elo: {r1:.1f}</div><div class="prob-left">{w1}%</div></div>', unsafe_allow_html=True)
         cm.markdown('<div class="vs-circle">VS</div>', unsafe_allow_html=True)
         cr.markdown(f'<div class="vs-card"><div class="player-name">{p2}</div><div class="elo-tag">Elo: {r2:.1f}</div><div class="prob-right">{w2}%</div></div>', unsafe_allow_html=True)
 
         st.markdown(f'<div style="margin-top:20px;width:100%;height:24px;background:#e11d48;border-radius:12px;overflow:hidden;"><div style="width:{w1}%;background:#2563eb;height:100%;"></div></div>', unsafe_allow_html=True)
 
-        # 예상 포인트 & 스코어 요약 박스
         if is_en:
             st.markdown(f"""
             <div class="pred-box">
@@ -175,23 +243,15 @@ with t1:
             st.dataframe(h2h, use_container_width=True)
         else:
             st.info("No direct match in DB yet." if is_en else "직접 맞대결 기록이 아직 없습니다.")
+    else:
+        st.warning("Please select two different players." if is_en else "서로 다른 두 선수를 선택해 주세요.")
 
+# --- TAB 2: 토너먼트 대진표 (시간 + WIN/LOSE 배지 표시) ---
 with t2:
-    sp = st.selectbox("Select Player" if is_en else "선수 선택", players)
-    logs = df_matches[(df_matches["Winner"] == sp) | (df_matches["Loser"] == sp)].sort_values("Date", ascending=False)
-    st.dataframe(logs, use_container_width=True)
+    st.header("🏆 Knockout Tournament Bracket & Match Schedule" if is_en else "🏆 토너먼트 대진표 (경기 시간 및 승·패 표시)")
+    st.caption("Dec 17–19, 2026 | Cheongju International Squash Stadium (Glass Court)" if is_en else "2026년 12월 17일(목) ~ 19일(토) | 청주국제스쿼시경기장 메인 유리코트 기준")
 
-with t3:
-    with st.form("add_form"):
-        d = st.text_input("Date", "2026-12-14")
-        t = st.text_input("Tournament", "2026 WSF World Team Championships")
-        dv = st.selectbox("Division", ["Men", "Women"])
-        w = st.text_input("Winner (e.g., Ali Farag (EGY))")
-        l = st.text_input("Loser (e.g., Paul Coll (NZL))")
-        sc = st.selectbox("Score", ["3-0", "3-1", "3-2"])
-        st_sc = st.text_input("Set Scores (e.g., 11-8, 9-11, 11-6, 11-7)")
-        if st.form_submit_button("Save") and w and l:
-            nr = pd.DataFrame([[d, t, dv, w, l, sc, st_sc]], columns=df_matches.columns)
-            pd.concat([df_matches, nr], ignore_index=True).to_csv("matches_database.csv", index=False)
-            st.success("Saved! Refresh page.")
+    def render_match_card(time_str, court_str, p_win, s_win, p_lose, s_lose, is_finished=True):
+        if is_finished:
+            row1 = f'<div class="win-row"><span><span class="badge-win">WIN</span>{p_win}</span><span>{s_win}</span></div>'
 

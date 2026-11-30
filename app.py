@@ -55,6 +55,14 @@ st.markdown("""
         margin: 45px auto 0 auto;
         text-align: center;
     }
+    .pred-box {
+        background-color: #f8fafc;
+        border: 1px solid #cbd5e1;
+        border-radius: 12px;
+        padding: 16px 20px;
+        margin-top: 16px;
+        margin-bottom: 16px;
+    }
 </style>
 """, unsafe_allow_html=True)
 
@@ -102,8 +110,28 @@ with t1:
         sp2 = 1 - sp1
         p30, p31, p32 = sp1**3, 3*(sp1**3)*sp2, 6*(sp1**3)*(sp2**2)
         q30, q31, q32 = sp2**3, 3*(sp2**3)*sp1, 6*(sp2**3)*(sp1**2)
-        w1 = round((p30 + p31 + p32) * 100, 1)
+        win_prob_1 = p30 + p31 + p32
+        win_prob_2 = 1.0 - win_prob_1
+        w1 = round(win_prob_1 * 100, 1)
         w2 = round(100.0 - w1, 1)
+
+        # 예상 포인트(점수) 및 예상 세트 스코어 계산
+        loser_pts = int(np.clip(round(11 * (min(sp1, sp2) / max(sp1, sp2))), 5, 10))
+        fav_name = p1 if w1 >= w2 else p2
+        all_probs = {
+            f"3-0 ({p1})": p30, f"3-1 ({p1})": p31, f"3-2 ({p1})": p32,
+            f"2-3 ({p2})": q32, f"1-3 ({p2})": q31, f"0-3 ({p2})": q30
+        }
+        most_likely_score = max(all_probs, key=all_probs.get)
+        if "3-0" in most_likely_score:
+            est_set_pts = f"11-{loser_pts}, 11-{max(4, loser_pts-1)}, 11-{loser_pts}"
+        elif "3-1" in most_likely_score:
+            est_set_pts = f"11-{loser_pts}, 9-11, 11-{loser_pts}, 11-{max(4, loser_pts-1)}"
+        else:
+            est_set_pts = f"11-{loser_pts}, 8-11, 11-{loser_pts}, 9-11, 11-{max(7, loser_pts)}"
+
+        exp_pts_1 = round(win_prob_1 * 3.0, 2)
+        exp_pts_2 = round(win_prob_2 * 3.0, 2)
 
         cl, cm, cr = st.columns([5, 1, 5])
         cl.markdown(f'<div class="vs-card"><div class="player-name">{p1}</div><div class="elo-tag">Elo: {r1:.1f}</div><div class="prob-left">{w1}%</div></div>', unsafe_allow_html=True)
@@ -111,6 +139,26 @@ with t1:
         cr.markdown(f'<div class="vs-card"><div class="player-name">{p2}</div><div class="elo-tag">Elo: {r2:.1f}</div><div class="prob-right">{w2}%</div></div>', unsafe_allow_html=True)
 
         st.markdown(f'<div style="margin-top:20px;width:100%;height:24px;background:#e11d48;border-radius:12px;overflow:hidden;"><div style="width:{w1}%;background:#2563eb;height:100%;"></div></div>', unsafe_allow_html=True)
+
+        # 예상 포인트 & 스코어 요약 박스
+        if is_en:
+            st.markdown(f"""
+            <div class="pred-box">
+                <b>🎯 Projected Match Outcome & Point Forecast</b><br>
+                • <b>Most Likely Final Score:</b> {most_likely_score}<br>
+                • <b>Projected Game Points (11-pt Rally):</b> {est_set_pts} (Winner: {fav_name})<br>
+                • <b>Expected Tie Contribution Points:</b> {p1} <b>{exp_pts_1} pts</b> vs {p2} <b>{exp_pts_2} pts</b>
+            </div>
+            """, unsafe_allow_html=True)
+        else:
+            st.markdown(f"""
+            <div class="pred-box">
+                <b>🎯 AI 예상 경기 결과 및 세트 포인트(점수) 예측</b><br>
+                • <b>가장 유력한 세트 스코어:</b> {most_likely_score}<br>
+                • <b>예상 세부 게임 점수 (11점제):</b> {est_set_pts} ({fav_name} 우세)<br>
+                • <b>단체전 기대 승점 (3점 만점 기준):</b> {p1} <b>{exp_pts_1}점</b> vs {p2} <b>{exp_pts_2}점</b>
+            </div>
+            """, unsafe_allow_html=True)
 
         s_df = pd.DataFrame({
             "Score": [f"3-0 ({p1})", f"3-1 ({p1})", f"3-2 ({p1})", f"2-3 ({p2})", f"1-3 ({p2})", f"0-3 ({p2})"],
@@ -123,7 +171,10 @@ with t1:
 
         h2h = df_matches[((df_matches["Winner"] == p1) & (df_matches["Loser"] == p2)) | ((df_matches["Winner"] == p2) & (df_matches["Loser"] == p1))]
         st.subheader("📜 Head-to-Head History" if is_en else "📜 실제 맞대결 전적")
-        st.dataframe(h2h, use_container_width=True) if len(h2h) > 0 else st.info("No direct match in DB yet." if is_en else "직접 맞대결 기록이 아직 없습니다.")
+        if len(h2h) > 0:
+            st.dataframe(h2h, use_container_width=True)
+        else:
+            st.info("No direct match in DB yet." if is_en else "직접 맞대결 기록이 아직 없습니다.")
 
 with t2:
     sp = st.selectbox("Select Player" if is_en else "선수 선택", players)
